@@ -376,6 +376,29 @@ section[data-testid="stSidebar"] [data-testid="stExpander"] [data-testid="stData
     border: 1px solid #d9e5ee !important;
 }
 
+
+/* Full Feature Guide button in sidebar */
+section[data-testid="stSidebar"] .stButton > button {
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #0b2341 !important;
+    border: 1px solid rgba(255,255,255,0.55) !important;
+    box-shadow: none !important;
+}
+
+section[data-testid="stSidebar"] .stButton > button:hover {
+    background: #edf6fb !important;
+    color: #0b2341 !important;
+    border-color: #9fc3d8 !important;
+}
+
+/* Dialog table and search */
+div[role="dialog"] [data-testid="stDataFrame"] {
+    border: 1px solid #dce7f0;
+    border-radius: 14px;
+    overflow: hidden;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -566,6 +589,83 @@ def style_dataset_comparison_table(df, value_col="Value", class_col="Closest dat
         ]
     return df.style.apply(highlight, axis=1)
 
+
+
+# ==============================
+# Full Searchable Feature Guide
+# ==============================
+@st.dialog("Feature Guide", width="large")
+def show_full_feature_guide():
+    st.markdown(
+        """
+        <div style="font-size:15px;color:#5f7184;margin-bottom:12px;">
+        Search across all gait features used in GaitGuard. You can search by feature name,
+        meaning, scientific relevance, or feature group.
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    rows = []
+    for group_name, feature_names in FEATURE_GROUPS.items():
+        for feature_name in feature_names:
+            meaning, relevance = FEATURE_EXPLANATIONS.get(
+                feature_name, (feature_name, "")
+            )
+            rows.append({
+                "Feature": feature_name,
+                "Group": group_name,
+                "Meaning": meaning,
+                "Scientific relevance": relevance,
+            })
+
+    full_guide_df = pd.DataFrame(rows)
+
+    search_term = st.text_input(
+        "Search features",
+        placeholder="Type: cadence, symmetry, freezing, force, entropy...",
+        key="full_feature_guide_search",
+    )
+
+    group_options = ["All groups"] + list(FEATURE_GROUPS.keys())
+    selected_group = st.selectbox(
+        "Feature group",
+        group_options,
+        key="full_feature_group_filter",
+    )
+
+    filtered_df = full_guide_df.copy()
+
+    if selected_group != "All groups":
+        filtered_df = filtered_df[
+            filtered_df["Group"] == selected_group
+        ]
+
+    if search_term.strip():
+        q = search_term.strip().lower()
+        mask = (
+            filtered_df["Feature"].astype(str).str.lower().str.contains(q, regex=False)
+            | filtered_df["Group"].astype(str).str.lower().str.contains(q, regex=False)
+            | filtered_df["Meaning"].astype(str).str.lower().str.contains(q, regex=False)
+            | filtered_df["Scientific relevance"].astype(str).str.lower().str.contains(q, regex=False)
+        )
+        filtered_df = filtered_df[mask]
+
+    c1, c2 = st.columns([1, 3])
+    with c1:
+        st.metric("Features shown", len(filtered_df))
+    with c2:
+        st.caption(
+            "The guide is descriptive. Final classification is produced by the trained "
+            "Random Forest model using the complete feature set."
+        )
+
+    st.dataframe(
+        filtered_df,
+        use_container_width=True,
+        hide_index=True,
+        height=520,
+    )
 
 # ==============================
 # Helper Functions (core science - unchanged)
@@ -1481,6 +1581,10 @@ with st.sidebar.expander("Feature Guide"):
         for key, val in FEATURE_EXPLANATIONS.items()
     ])
     st.dataframe(guide_df, use_container_width=True, hide_index=True)
+
+
+if st.sidebar.button("🔎 View Full Feature Guide", use_container_width=True):
+    show_full_feature_guide()
 
 
 # ==============================
